@@ -25,6 +25,7 @@ from pvnet.utils import (
 
 logger = logging.getLogger(__name__)
 
+
 def fill_config_paths_with_placeholder(config: dict, placeholder: str = "PLACEHOLDER") -> dict:
     """Modify the config in place to fill data paths with placeholder strings.
 
@@ -102,7 +103,7 @@ def minimize_config_for_model(config: dict, model: "BaseModel") -> dict:
             )
 
     if ("pv" in input_config) and (not model.include_pv):
-            del input_config["pv"]
+        del input_config["pv"]
 
     if "generation" in input_config:
         generation_config = input_config["generation"]
@@ -166,10 +167,12 @@ def download_from_hf(
                     f"Failed to download {filename} from {repo_id} after {max_retries} attempts."
                 ) from e
             logger.warning(
-                
-                    f"Attempt {attempt}/{max_retries} failed to download {filename} "
-                    f"from {repo_id}. Retrying in {wait_time} seconds..."
-                
+                "Attempt %s/%s failed to download %s from %s. Retrying in %s seconds...",
+                attempt,
+                max_retries,
+                filename,
+                repo_id,
+                wait_time,
             )
             time.sleep(wait_time)
 
@@ -190,11 +193,19 @@ class HuggingfaceMixin:
         """Load Pytorch pretrained weights and return the loaded model."""
 
         if os.path.isdir(model_id):
-            print("Loading model from local directory")
+            logger.info(
+                "Loading model from local directory %s at revision %s",
+                model_id,
+                revision,
+            )
             model_file = f"{model_id}/{PYTORCH_WEIGHTS_NAME}"
             config_file = f"{model_id}/{MODEL_CONFIG_NAME}"
         else:
-            print("Loading model from huggingface repo")
+            logger.info(
+                "Loading model from Hugging Face repo %s at revision %s",
+                model_id,
+                revision,
+            )
 
             model_file, config_file = download_from_hf(
                 repo_id=model_id,
@@ -227,10 +238,18 @@ class HuggingfaceMixin:
     ) -> str:
         """Load data config file."""
         if os.path.isdir(model_id):
-            print("Loading data config from local directory")
+            logger.info(
+                "Loading data config from local directory %s at revision %s",
+                model_id,
+                revision,
+            )
             data_config_file = os.path.join(model_id, DATA_CONFIG_NAME)
         else:
-            print("Loading data config from huggingface repo")
+            logger.info(
+                "Loading data config from Hugging Face repo %s at revision %s",
+                model_id,
+                revision,
+            )
             data_config_file = download_from_hf(
                 repo_id=model_id,
                 filename=DATA_CONFIG_NAME,
@@ -341,7 +360,6 @@ class HuggingfaceMixin:
             )
 
             print(message)
-
 
     @staticmethod
     def create_hugging_face_model_card(
