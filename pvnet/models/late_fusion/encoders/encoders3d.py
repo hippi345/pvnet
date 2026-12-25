@@ -1,5 +1,6 @@
-"""Encoder modules for the satellite/NWP data based on 3D concolutions.
-"""
+"""Encoder modules for the satellite/NWP data based on 3D concolutions."""
+
+from math import prod
 
 import torch
 from torch import nn
@@ -52,25 +53,20 @@ class DefaultPVNet(AbstractNWPSatelliteEncoder):
 
         if isinstance(stride, int):
             stride = (stride, stride, stride)
-        
-        # Check that the output shape of the convolutional layers will be at least 1x1
-        cnn_spatial_output_size = image_size_pixels
 
+        kernel_size = (temporal_kernel_size, spatial_kernel_size, spatial_kernel_size)
+        cnn_output_shape = (sequence_length, image_size_pixels, image_size_pixels)
         for _ in range(number_of_conv3d_layers):
-            cnn_spatial_output_size = (
-                cnn_spatial_output_size - spatial_kernel_size + 2 * padding[1]
-                ) // stride[1] + 1
-            
-        if not (cnn_spatial_output_size >= 1):
-            raise ValueError(
-                f"cannot use this many conv3d layers ({number_of_conv3d_layers}) with this input "
-                f"spatial size ({image_size_pixels})"
+            cnn_output_shape = tuple(
+                (size + 2 * pad - kernel) // step + 1
+                for size, kernel, pad, step in zip(cnn_output_shape, kernel_size, padding, stride)
             )
-
-        cnn_sequence_length = (
-            sequence_length
-            - ((temporal_kernel_size - 2 * padding[0]) - 1) * number_of_conv3d_layers
-        )
+            if min(cnn_output_shape) < 1:
+                raise ValueError(
+                    f"cannot use this many conv3d layers ({number_of_conv3d_layers}) with input "
+                    f"shape (time={sequence_length}, space={image_size_pixels}); convolution "
+                    f"would produce output dimensions {cnn_output_shape} (time, height, width)"
+                )
 
         conv_layers = []
 
@@ -78,7 +74,7 @@ class DefaultPVNet(AbstractNWPSatelliteEncoder):
             nn.Conv3d(
                 in_channels=in_channels,
                 out_channels=conv3d_channels,
-                kernel_size=(temporal_kernel_size, spatial_kernel_size, spatial_kernel_size),
+                kernel_size=kernel_size,
                 padding=padding,
                 stride=stride,
             ),
@@ -89,7 +85,7 @@ class DefaultPVNet(AbstractNWPSatelliteEncoder):
                 nn.Conv3d(
                     in_channels=conv3d_channels,
                     out_channels=conv3d_channels,
-                    kernel_size=(temporal_kernel_size, spatial_kernel_size, spatial_kernel_size),
+                    kernel_size=kernel_size,
                     padding=padding,
                     stride=stride,
                 ),
@@ -99,7 +95,7 @@ class DefaultPVNet(AbstractNWPSatelliteEncoder):
         self.conv_layers = nn.Sequential(*conv_layers)
 
         # Calculate the size of the output of the 3D convolutional layers
-        cnn_output_size = conv3d_channels * cnn_spatial_output_size**2 * cnn_sequence_length
+        cnn_output_size = conv3d_channels * prod(cnn_output_shape)
 
         self.final_block = nn.Sequential(
             nn.Linear(in_features=cnn_output_size, out_features=fc_features),
